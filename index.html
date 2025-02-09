@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agendador de Google Calendar por Voz</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: #f0f0f0;
+        }
+ 
+        #container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+ 
+        button {
+            padding: 10px 20px;
+            margin: 10px;
+            background-color: #4CAF50; /* Verde */
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+ 
+        button:hover {
+            background-color: #3e8e41;
+        }
+ 
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #status {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+ 
+        #output, #questions {
+            margin-top: 20px;
+            border: 1px solid #ccc;
+            padding: 10px;
+            min-height: 50px;
+            text-align: left;
+            background-color: #f9f9f9;
+        }
+        #questions {
+            font-style: italic;
+        }
+ 
+        .hidden {
+            display: none;
+        }
+ 
+        #confirmation-buttons {
+            margin-top: 15px;
+        }
+        #confirm-event, #cancel-event {
+            margin-right: 5px;
+        }
+        #auth-button {
+            margin-bottom: 20px;
+        }
+ 
+    </style>
+</head>
+<body>
+    <div id="container">
+        <h1>Agendador de Google Calendar por Voz</h1>
+ 
+        <button id="auth-button">Autorizar Google Calendar</button>
+ 
+        <button id="start-recording" disabled>Iniciar Grabación</button>
+        <button id="stop-recording" disabled>Detener Grabación</button>
+ 
+        <div id="status"></div>
+        <div id="output"></div>
+        <div id="questions" class="hidden"></div>
+ 
+        <div id="confirmation-buttons" class="hidden">
+             <button id="confirm-event">Confirmar Evento</button>
+             <button id="cancel-event">Cancelar</button>
+        </div>
+    </div>
+ 
+    <script>
+        // ---  Configuración Inicial  ---
+        const startRecordingButton = document.getElementById('start-recording');
+        const stopRecordingButton = document.getElementById('stop-recording');
+        const statusDiv = document.getElementById('status');
+        const outputDiv = document.getElementById('output');
+        const questionsDiv = document.getElementById('questions');
+        const confirmButton = document.getElementById('confirm-event');
+        const cancelButton = document.getElementById('cancel-event');
+        const confirmationButtons = document.getElementById('confirmation-buttons');
+        const authButton = document.getElementById('auth-button');
+ 
+ 
+        let recognition;
+        let eventData = {}; // Almacena los datos del evento.
+        let isAskingQuestions = false; // Controla si estamos en modo preguntas.
+        let currentQuestionIndex = 0;
+        let questions = [];
+ 
+ 
+        // ---  Autenticación con Google Calendar API ---
+        const CLIENT_ID = 1044213557295-p26b2epja615fnembmvqq525injf3gd1.apps.googleusercontent.com
+        const API_KEY = AIzaSyDg8LXl3TFG6OxCjV3q94jXGWNROXs9FNI
+        const DISCOVERY_DOCS = ["https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest"];
+        const SCOPES = "https://www.googleapis.com/auth/calendar.events";
+ 
+        let isAuthorized = false;
+ 
+        function handleAuthClick() {
+            gapi.auth2.getAuthInstance().signIn();
+        }
+        function handleSignoutClick() {
+             gapi.auth2.getAuthInstance().signOut();
+        }
+ 
+        function updateSigninStatus(isSignedIn) {
+              if (isSignedIn) {
+                  isAuthorized = true;
+                  authButton.style.display = 'none';
+                  startRecordingButton.disabled = false;
+                  statusDiv.textContent = 'Autorizado.  Listo para grabar.';
+ 
+              } else {
+                    isAuthorized = false;
+                    authButton.style.display = 'block';
+                    startRecordingButton.disabled = true;
+                    statusDiv.textContent = 'Por favor, autoriza el acceso a Google Calendar.';
+              }
+        }
+        function initClient() {
+              gapi.client.init({
+                apiKey: API_KEY,
+                clientId: CLIENT_ID,
+                discoveryDocs: DISCOVERY_DOCS,
+                scope: SCOPES
+              }).then(function () {
+ 
+                gapi.auth2.getAuthInstance().isSignedIn.listen(updateSigninStatus);
+                updateSigninStatus(gapi.auth2.getAuthInstance().isSignedIn.get());
+ 
+ 
+              }, function(error) {
+                    statusDiv.textContent = "Error al inicializar: " + JSON.stringify(error, null, 2);
+              });
+        }
+        authButton.addEventListener('click', handleAuthClick);
+        gapi.load('client:auth2', initClient);
+ 
+ 
+ 
+        // ---  Reconocimiento de Voz (Web Speech API) ---
+ 
+        function initializeRecognition() {
+            if ('webkitSpeechRecognition' in window) {
+                recognition = new webkitSpeechRecognition();
+            } else if ('SpeechRecognition' in window) {
+                recognition = new SpeechRecognition();
+            } else {
+                statusDiv.textContent = "Tu navegador no soporta el reconocimiento de voz.";
+                return;
+            }
+ 
+            recognition.lang = 'es-ES';
+            recognition.continuous = false; // Para que no siga grabando después de una pausa.
+            recognition.interimResults = false; //  No mostrar resultados parciales.
+ 
+ 
+            recognition.onstart = () => {
+                statusDiv.textContent = "Grabando...";
+                startRecordingButton.disabled = true;
+                stopRecordingButton.disabled = false;
+            };
+ 
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                outputDiv.textContent = "Texto reconocido: " + transcript;
+               if (!isAskingQuestions) {
+                     processTranscript(transcript);
+                } else {
+                     answerQuestion(transcript);
+                }
+ 
+            };
+ 
+            recognition.onerror = (event) => {
+                statusDiv.textContent = "Error en el reconocimiento: " + event.error;
+            };
+ 
+            recognition.onend = () => {
+                statusDiv.textContent = "Grabación finalizada.";
+                startRecordingButton.disabled = false;
+                stopRecordingButton.disabled = true;
+ 
+                if (!isAskingQuestions && questions.length > 0) {
+                      askNextQuestion();
+                }
+ 
+            };
+        }
+          initializeRecognition();
+ 
+        startRecordingButton.addEventListener('click', () => {
+             resetState();
+            recognition.start();
+        });
+        stopRecordingButton.addEventListener('click', () => {
+            recognition.stop();
+        });
+ 
+ 
+ 
+        // ---  Procesamiento del Texto y Extracción de Información  ---
+ 
+          function processTranscript(transcript) {
+            // Extraer título (Asume que es la primera parte hasta "el día" o "para el")
+            let titleMatch = transcript.match(/(.*?)(\b(el día|para el)\b|$)/i);
+            eventData.summary = titleMatch && titleMatch[1] ? titleMatch[1].trim() : "Evento sin título";
+ 
+            // Extraer fecha
+            let dateMatch = transcript.match(/(\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i);  //  Formato "12 de enero" o "12/01" o 12/01/2024
+             if (dateMatch) {
+                let dateStr = dateMatch[1];
+                let date = parseDate(dateStr);
+ 
+                if(date) {
+                    eventData.start = { date: date.toISOString().split('T')[0] };
+                    eventData.end = { date: date.toISOString().split('T')[0] }; //  Mismo día por defecto
+                 }
+            }
+ 
+            // Extraer hora (opcional)
+            let timeMatch = transcript.match(/a las (\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?)/i); // Formato "a las 3" o "a las 3:30" o "a las 3:30 p.m."
+            if (timeMatch) {
+                let timeStr = timeMatch[1];
+                let [hours, minutes = 0] = timeStr.match(/\d+/g); // Extraer horas y minutos
+                let period = timeStr.match(/([ap])\.?m\.?/i);   // a.m. o p.m.
+ 
+                hours = parseInt(hours, 10);
+                minutes = parseInt(minutes, 10);
+ 
+                if (period && period[1].toLowerCase() === 'p' && hours < 12) {
+                   hours += 12;  // Convertir a formato 24h
+                }
+                if (period && period[1].toLowerCase() === 'a' && hours === 12) {
+                    hours = 0; // Medianoche en formato 24h.
+                }
+ 
+                if(eventData.start && eventData.start.date && !isNaN(hours) && !isNaN(minutes)){
+ 
+                     const startDate = new Date(eventData.start.date);
+                     startDate.setHours(hours, minutes, 0, 0); // 0 segundos y milisegundos
+ 
+                    eventData.start = { dateTime: startDate.toISOString() };
+                    eventData.end = { dateTime: new Date(startDate.getTime() + (60 * 60 * 1000)).toISOString() };  // +1 hora por defecto
+                }
+            }
+ 
+             // Extraer Descripción
+             let descriptionMatch = transcript.match(/(?:descripción|detalles)[\s:]+(.+)/i);
+             if(descriptionMatch){
+                eventData.description = descriptionMatch[1].trim();
+             }
+ 
+ 
+            // Generar preguntas si faltan datos.
+            generateQuestions();
+ 
+            if (questions.length > 0) {
+                askNextQuestion(); // Inicia el proceso de preguntas.
+            } else {
+                 displayEventSummary(); // Mostrar resumen y botones de confirmación.
+            }
+        }
+ 
+ 
+        function parseDate(dateStr) {
+            try {
+                let today = new Date();
+                let year = today.getFullYear(); // Año actual por defecto
+ 
+                // Si la fecha es  "dd/mm" o "dd/mm/yy" o "dd/mm/yyyy"
+                if (dateStr.includes('/')) {
+                    let parts = dateStr.split('/');
+                    let day = parseInt(parts[0], 10);
+                    let month = parseInt(parts[1], 10) - 1;  // Meses en JS van de 0 a 11
+                    if (parts.length === 3) {
+                       year = parseInt(parts[2]);
+                        if(year < 100) { year += 2000; } // Manejar años de 2 dígitos.
+                    }
+                    return new Date(year, month, day);
+                }
+ 
+                 // Si la fecha está en formato "dd de [mes]"
+                let monthNameMatch = dateStr.match(/de (\w+)/i);
+                if(monthNameMatch) {
+                    const monthNames = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+                    let month = monthNames.indexOf(monthNameMatch[1].toLowerCase());
+                    let day = parseInt(dateStr.match(/^\d+/)[0], 10);
+                    if (month >= 0 ) {
+ 
+                      // Comprobar si la fecha ya pasó este año.  Si ya pasó, usa el próximo año.
+                        let proposedDate = new Date(year, month, day);
+                        if (proposedDate < today) {
+                            proposedDate.setFullYear(year + 1);
+                        }
+                        return proposedDate;
+                    }
+                }
+                 return null; //  Formato no reconocido.
+ 
+            } catch (error) {
+                console.error("Error al parsear la fecha:", error);
+                return null;
+            }
+        }
+ 
+ 
+        // ---  Sistema de Preguntas  ---
+        function generateQuestions() {
+              questions = []; //  Reinicia las preguntas.
+            if (!eventData.summary) {
+                questions.push("¿Cuál es el título del evento?");
+            }
+            if (!eventData.start || !eventData.start.date) {
+                questions.push("¿Qué día es el evento?");
+            }
+            if (!eventData.start || !eventData.start.dateTime) {
+                questions.push("¿A qué hora es el evento?");
+            }
+             if(!eventData.description) {
+                 questions.push("¿Podrías darme una descripción del evento?");
+             }
+ 
+            currentQuestionIndex = 0; //  Reinicia el índice de la pregunta actual
+        }
+ 
+        function askNextQuestion() {
+                if (currentQuestionIndex < questions.length) {
+                    isAskingQuestions = true;
+                    questionsDiv.textContent = questions[currentQuestionIndex];
+                    questionsDiv.classList.remove('hidden'); // Muestra el div de preguntas
+ 
+                     // Sintetizar la pregunta (opcional)
+                    speak(questions[currentQuestionIndex]);
+ 
+                    //  No iniciar la grabación aquí.  Esperar al evento 'onend' de la síntesis de voz.
+ 
+                } else {
+                    // Todas las preguntas respondidas. Mostrar resumen.
+                    isAskingQuestions = false;
+                    questionsDiv.classList.add('hidden');
+                    displayEventSummary();
+                }
+        }
+ 
+          function answerQuestion(answer) {
+            // Guardar la respuesta en el lugar correcto.
+            if (questions[currentQuestionIndex].includes("título")) {
+                eventData.summary = answer;
+            } else if (questions[currentQuestionIndex].includes("día")) {
+                let date = parseDate(answer);
+                 if(date) {
+                    eventData.start = { date: date.toISOString().split('T')[0] };
+                    eventData.end = { date: date.toISOString().split('T')[0] };
+                 } else {
+                     // Si no se puede parsear la fecha, volver a preguntar.
+                     speak("No entendí la fecha. Por favor, dime el día y mes, por ejemplo, '15 de marzo'.");
+                     return; // No avanzar al siguiente índice
+                 }
+            } else if (questions[currentQuestionIndex].includes("hora")) {
+ 
+                 //  Extraer y procesar la hora, similar a processTranscript.
+                let timeMatch = answer.match(/(\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?)/i);
+                if (timeMatch) {
+                    let timeStr = timeMatch[1];
+                    let [hours, minutes = 0] = timeStr.match(/\d+/g);
+                    let period = timeStr.match(/([ap])\.?m\.?/i);
+ 
+                    hours = parseInt(hours, 10);
+                    minutes = parseInt(minutes, 10);
+ 
+                    if (period && period[1].toLowerCase() === 'p' && hours < 12) {
+                        hours += 12;
+                    }
+                    if (period && period[1].toLowerCase() === 'a' && hours === 12) {
+                        hours = 0;
+                    }
+ 
+                    if (eventData.start && eventData.start.date && !isNaN(hours) && !isNaN(minutes)) {
+                         const startDate = new Date(eventData.start.date);
+                        startDate.setHours(hours, minutes, 0, 0);
+                        eventData.start = { dateTime: startDate.toISOString() };
+                        eventData.end = { dateTime: new Date(startDate.getTime() + (60 * 60 * 1000)).toISOString() }; // +1 hora
+                    } else {
+                        //  Si no hay fecha, volver a preguntar.
+                        speak("Primero necesito saber la fecha del evento. ¿Qué día es?");
+                        currentQuestionIndex--; // Repetir la pregunta por la fecha.
+                    }
+ 
+                } else {
+                     speak("No entendí la hora.  Por favor, dímela en formato de hora, por ejemplo, '3 de la tarde'.");
+                     return; // No avanzar
+                }
+            } else if(questions[currentQuestionIndex].includes("descripción")) {
+                 eventData.description = answer;
+            }
+ 
+            currentQuestionIndex++;
+            askNextQuestion(); // Preguntar la siguiente.
+        }
+ 
+ 
+        // ---  Síntesis de Voz (Text-to-Speech) ---
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'es-ES';
+                speechSynthesis.speak(utterance);
+ 
+                utterance.onend = () => {
+                  //  Iniciar la grabación *después* de que termine de hablar.
+                  if(isAskingQuestions) {
+                      recognition.start();
+                   }
+                }
+            } else {
+                console.log("Tu navegador no soporta la síntesis de voz.");
+            }
+        }
+ 
+        // --- Mostrar Resumen y Confirmación ---
+         function displayEventSummary() {
+             confirmationButtons.classList.remove('hidden');
+ 
+             let summaryText = `Resumen del evento:\n
+                Título: ${eventData.summary}\n
+                Fecha: ${eventData.start.date || new Date(eventData.start.dateTime).toLocaleDateString()}\n
+                Hora: ${eventData.start.dateTime ? new Date(eventData.start.dateTime).toLocaleTimeString() : 'No especificada'}\n
+                Descripción: ${eventData.description || 'No especificada'}`;
+ 
+             outputDiv.textContent = summaryText;
+                speak("Por favor, confirma los detalles del evento." + summaryText);
+ 
+        }
+        confirmButton.addEventListener('click', createEvent);
+        cancelButton.addEventListener('click', resetState);
+ 
+ 
+        // ---  Creación del Evento en Google Calendar  ---
+        function createEvent() {
+           if(!isAuthorized) {
+               statusDiv.textContent = "Primero debes autorizar el acceso a Google Calendar.";
+               return;
+           }
+ 
+           const event = {
+               'summary': eventData.summary,
+               'start': eventData.start,
+               'end': eventData.end,
+               'description': eventData.description || ''
+           };
+ 
+            var request = gapi.client.calendar.events.insert({
+              'calendarId': 'primary', // Usar el calendario principal
+              'resource': event
+            });
+ 
+            request.execute(function(event) {
+              statusDiv.textContent = 'Evento creado: ' + event.htmlLink;
+              resetState();
+            });
+        }
+ 
+        // ---  Función para Reiniciar el Estado  ---
+ 
+        function resetState() {
+            eventData = {};
+            questions = [];
+            currentQuestionIndex = 0;
+            isAskingQuestions = false;
+            outputDiv.textContent = '';
+            questionsDiv.textContent = '';
+            questionsDiv.classList.add('hidden');
+            confirmationButtons.classList.add('hidden');
+ 
+            // Detener cualquier grabación o síntesis en curso.
+            if(recognition) recognition.stop();
+            if (speechSynthesis) speechSynthesis.cancel();
+ 
+        }
+ 
+    </script>
+    <script async defer src="https://apis.google.com/js/api.js" onload="this.onload=function(){};handleClientLoad()" onreadystatechange="if (this.readyState === 'complete') this.onload()"></script>
+</body>
+</html>
