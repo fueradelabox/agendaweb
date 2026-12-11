@@ -36,11 +36,12 @@ Revisa que la consola del navegador no muestre errores y prueba el flujo complet
 
 Copia de las reglas generales (`~/.claude/CLAUDE.md` en los Mac de Felipe), porque las sesiones en la nube solo leen este archivo. Lo específico de este repo, arriba, manda sobre esta sección.
 
+- Al empezar: `git fetch` y una rama creada desde la rama principal actualizada. Repite el pedido en una línea: qué harás y qué no.
 - Alcance: haz exactamente lo pedido; lo no pedido se propone en una línea al cierre. Una sesión, un frente, una rama. Una decisión de producto abierta se pregunta una vez, con tu opción recomendada, antes de escribir código.
-- Verificar antes de usar: toda función, variable, endpoint, flag o recurso se abre en su fuente antes de usarlo; lo que no abriste no lo escribas. «No lo encontré» no es «no existe»: busca por tres vías y di dónde. Comentarios y documentación describen lo que el código hace hoy. Las cifras salen de un comando que muestras; lo estimado se dice.
+- Verificar antes de usar: toda función, variable, endpoint, flag o recurso se abre en su fuente antes de usarlo; lo que no abriste no lo escribas. «No lo encontré» no es «no existe»: busca por tres vías y di dónde. Ningún recurso se da por existente en otro entorno. Comentarios y documentación describen lo que el código hace hoy. Las cifras salen de un comando que muestras; lo estimado se dice.
 - Antes de codificar: un cambio no trivial lleva plan con criterios de aceptación comprobables; la lógica crítica, test primero con rojo mostrado y referencia independiente. Si el plan no sirve, detente y dilo.
-- Autonomía: lo que `.claude/settings.json` bloquea no se intenta por otra vía (`git -C`, `sh -c`, la API de GitHub). Leer o escribir secretos, fusionar y publicar requieren aprobación de Felipe.
-- Bloqueo: unos 4 intentos con enfoques distintos; después escala con qué probaste y qué falló.
+- Autonomía: lo que `.claude/settings.json` bloquea no se intenta por otra vía (`git -C`, `sh -c`, la API de GitHub). Leer o escribir secretos, fusionar y publicar requieren aprobación de Felipe. También requieren aprobación: aplicar infraestructura o escribir en bases de producción, contratos públicos, migraciones que tocan datos, dependencias nuevas y deuda deliberada. La rama se pone al día con un merge de `main`, sin rebase de lo ya publicado.
+- Bloqueo: unos 4 intentos con enfoques distintos; después escala con qué probaste y qué falló. No cierres un turno con una pregunta si puedes seguir con lo que no depende de la respuesta.
 - Trabajo en paralelo: una sesión por worktree (`claude -w <nombre>`); aquí no hay nada que instalar.
 - Terminado: declara el nivel con evidencia (código: probado en el navegador como dice «Comandos», más una revisión independiente con `/code-review` o un subagente que no escribió el cambio; main: fusionado; prod: comprobado en la página publicada). Sin placeholders, `TODO` ni `catch` que traguen errores.
 - Comunicación: en español; evidencia antes que narrativa; lo inferido se marca como inferido; una violación de estas reglas se declara.
