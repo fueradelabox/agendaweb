@@ -29,7 +29,7 @@ Revisa que la consola del navegador no muestre errores y prueba el flujo complet
 ## Qué se impone solo (y qué no)
 
 - CI: ninguno. Protección de `main`: por confirmar.
-- Permisos del repo (`.claude/settings.json`): bloquean push a `main`, force-push, `--no-verify`, `--admin` y la lectura de `.env` y `.env.*` (salvo los `.example`); piden confirmación para `gh pr merge`. Comparan el texto del comando, así que no frenan variantes como `git -C . push`.
+- Permisos del repo (`.claude/settings.json`): bloquean push a `main`, force-push (`--force`, `-f`, `+rama`), `--no-verify` y `git commit -n`, `--admin` y la lectura de `.env` y `.env.*` (salvo los `.example`); piden confirmación para `gh pr merge`. Comparan el texto del comando, así que no frenan variantes como `git -C . push` ni un `git push` sin argumentos desde `main`.
 - Solo texto (depende del agente): todo lo demás.
 
 ## Reglas comunes
