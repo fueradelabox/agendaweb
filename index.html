@@ -94,6 +94,7 @@
         </div>
     </div>
  
+    <script src="config.js"></script>
     <script>
         // ---  Configuración Inicial  ---
         const startRecordingButton = document.getElementById('start-recording');
@@ -115,8 +116,11 @@
  
  
         // ---  Autenticación con Google Calendar API ---
-        const CLIENT_ID = 1044213557295-p26b2epja615fnembmvqq525injf3gd1.apps.googleusercontent.com
-        const API_KEY = AIzaSyDg8LXl3TFG6OxCjV3q94jXGWNROXs9FNI
+        const CLIENT_ID = (window.AGENDAWEB_CONFIG || {}).clientId;
+        const API_KEY = (window.AGENDAWEB_CONFIG || {}).apiKey;
+        if (!CLIENT_ID || !API_KEY) {
+            statusDiv.textContent = 'Falta config.js con clientId y apiKey (copia config.example.js).';
+        }
         const DISCOVERY_DOCS = ["https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest"];
         const SCOPES = "https://www.googleapis.com/auth/calendar.events";
  
